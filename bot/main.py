@@ -11,6 +11,8 @@ from bot.listener import PHONE_NUMBER, get_client, register_handlers, start_back
 from bot.reporter import fetch_account_summary, send_daily_report
 from bot.x_listener import start_x_listener
 
+import utils.transport
+import utils.session
 load_dotenv()
 
 logging.basicConfig(

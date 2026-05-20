@@ -135,7 +135,6 @@ celerybeat.pid
 *.sage.py
 
 # Environments
-.env
 .envrc
 .venv
 env/
@@ -209,3 +208,5 @@ __marimo__/
 # Telethon sessions
 *.session
 *.session-journal
+config.bat
+node_modules
