@@ -93,6 +93,53 @@ def extract_bet_code(text: str) -> str | None:
     return None
 
 
+def extract_bet_codes(text: str) -> list[str]:
+    if not text:
+        return []
+
+    raw = text.strip().upper()
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(candidate: str) -> None:
+        code = candidate.strip().upper()
+        if code and code not in seen and _is_valid_code(code):
+            seen.add(code)
+            found.append(code)
+
+    # 1) Prefer clearly labeled codes and code-only lines.
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+
+        labeled_matches = [
+            re.search(r"\bBooking(?:\s*Code)?\s*[:\-]?\s*([A-Z0-9]{6})\b", line, flags=re.IGNORECASE),
+            re.search(r"\bBet\s*Code\s*[:\-]?\s*([A-Z0-9]{6})\b", line, flags=re.IGNORECASE),
+            re.search(r"\bCode\s*[:\-]?\s*([A-Z0-9]{6})\b", line, flags=re.IGNORECASE),
+            re.search(r"\bSlip\s*[:\-]?\s*([A-Z0-9]{6})\b", line, flags=re.IGNORECASE),
+            re.search(r"#([A-Z0-9]{6})\b", line, flags=re.IGNORECASE),
+        ]
+        matched = False
+        for match in labeled_matches:
+            if match:
+                _add(match.group(1))
+                matched = True
+
+        if re.fullmatch(r"[A-Z0-9]{6}", line):
+            _add(line)
+
+        if matched:
+            continue
+
+        # 2) Also scan code-like tokens on the same line, which catches slips that
+        # list the code next to game counts or labels like "6/6".
+        for token in re.findall(r"\b[A-Z0-9]{6}\b", line):
+            _add(token)
+
+    return found
+
+
 def is_bet_slip(text: str) -> bool:
     if not text:
         return False
