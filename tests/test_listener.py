@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 pytest.importorskip("telethon")
@@ -141,3 +143,25 @@ async def _true():
 
 async def _ok():
     return {"ok": True}
+
+
+@pytest.mark.asyncio
+async def test_enqueue_code_for_placement_accepts_valid_code(monkeypatch):
+    drained = []
+    monkeypatch.setattr(listener, "_placement_queue", asyncio.Queue())
+
+    accepted = await listener.enqueue_code_for_placement("abc123")
+    assert accepted is True
+
+    queued = await listener._placement_queue.get()
+    drained.append(queued)
+    assert drained[0][0] == "ABC123"
+
+
+@pytest.mark.asyncio
+async def test_enqueue_code_for_placement_rejects_invalid_code(monkeypatch):
+    monkeypatch.setattr(listener, "_placement_queue", asyncio.Queue())
+
+    accepted = await listener.enqueue_code_for_placement("not-a-code")
+    assert accepted is False
+    assert listener._placement_queue.empty()
