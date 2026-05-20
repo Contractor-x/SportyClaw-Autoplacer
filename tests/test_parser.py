@@ -1,5 +1,5 @@
 import pytest
-from bot.parser import extract_bet_code
+from bot.parser import extract_bet_code, extract_bet_codes
 
 
 @pytest.mark.parametrize(
@@ -27,3 +27,13 @@ def test_extract_ignores_words():
 
 def test_no_text_returns_none():
     assert extract_bet_code("") is None
+
+
+def test_extract_bet_codes_finds_multiple_codes():
+    text = "Converted to Sporty\n5C98NF 6/6\n5C99RS 6/6\n#5C9CHG\nNot a code"
+
+    assert extract_bet_codes(text) == ["5C98NF", "5C99RS", "5C9CHG"]
+
+
+def test_extract_bet_codes_rejects_noise():
+    assert extract_bet_codes("Converted to Sporty\nNo valid codes here") == []
