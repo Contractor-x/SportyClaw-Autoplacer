@@ -3,5 +3,7 @@ apscheduler==3.10.4
 selenium==4.18.1
 webdriver-manager==4.0.1
 python-dotenv==1.0.1
+twikit==2.3.3
+rapidocr-onnxruntime==1.4.4; python_version < "3.13"
 pytest>=7.4
 pytest-asyncio>=0.23
