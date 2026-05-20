@@ -12,7 +12,7 @@ from telethon.tl.custom.message import Message
 
 from bankroll import has_available_allocation, release_stake, reserve_stake
 from bot.commands import format_health_text
-from bot.parser import extract_bet_code
+from bot.parser import extract_bet_code, extract_bet_codes
 from bot.sportybet import place_bet_with_code
 
 load_dotenv()
@@ -28,8 +28,6 @@ TELETHON_CHAT_ENV_VARS = ("TELETHON_CHAT_1", "TELETHON_CHAT_2", "TELETHON_CHAT_3
 ALLOWED_USER_ID = os.getenv("ALLOWED_USER_ID", "").strip()
 ALLOWED_USER_IDS = {item.strip() for item in ALLOWED_USER_ID.split(",") if item.strip()}
 
-BETTING_BOT_USERNAME = os.getenv("BETTING_BOT_USERNAME", "").strip().lstrip("@")
-BOT_MESSAGE = os.getenv("BOT_MESSAGE", "give me 5 matches today all high stakes").strip()
 HEALTH_REFRESH_BALANCE = str(os.getenv("HEALTH_REFRESH_BALANCE", "0")).strip().lower() in {"1", "true", "yes", "on"}
 
 _client: TelegramClient | None = None
@@ -194,6 +192,16 @@ async def _placement_worker() -> None:
             _placement_queue.task_done()
 
 
+async def enqueue_code_for_placement(code: str, reply_func: Callable[[str], Awaitable[None]] | None = None) -> bool:
+    cleaned = str(code or "").strip().upper()
+    if not cleaned:
+        return False
+    if extract_bet_code(cleaned) != cleaned:
+        return False
+    await _placement_queue.put((cleaned, reply_func))
+    return True
+
+
 def start_background_workers() -> None:
     global _worker_task
     if _worker_task is None or _worker_task.done():
@@ -242,28 +250,14 @@ async def _handle_group_message(event: events.NewMessage.Event) -> None:
     if not _is_allowed_sender(sender_id):
         return
 
-    code = extract_bet_code(text)
-    if not code:
+    codes = extract_bet_codes(text)
+    if not codes:
         return
 
-    logger.info("Group code extracted: %s", code)
+    logger.info("Group codes extracted: %s", ", ".join(codes))
     reply_func = event.reply if TELETHON_REPLY_IN_CHAT else None
-    await _placement_queue.put((code, reply_func))
-
-
-async def _handle_betting_bot_reply(event: events.NewMessage.Event) -> None:
-    message: Message = event.message
-    text = (message.raw_text or "").strip()
-    if not text:
-        return
-
-    code = extract_bet_code(text)
-    if not code:
-        return
-
-    logger.info("Bot reply code extracted: %s", code)
-    reply_func = event.reply if TELETHON_REPLY_IN_CHAT else None
-    await _placement_queue.put((code, reply_func))
+    for code in codes:
+        await enqueue_code_for_placement(code, reply_func)
 
 
 def register_handlers(client: TelegramClient) -> None:
@@ -275,20 +269,4 @@ def register_handlers(client: TelegramClient) -> None:
     else:
         logger.warning("TELETHON_CHATS is not set. Group monitoring is disabled.")
 
-    if BETTING_BOT_USERNAME:
-        client.add_event_handler(_handle_betting_bot_reply, events.NewMessage(from_users=BETTING_BOT_USERNAME))
-        logger.info("Registered betting bot reply handler for @%s", BETTING_BOT_USERNAME)
-    else:
-        logger.warning("BETTING_BOT_USERNAME is not set. Betting bot reply monitoring is disabled.")
-
-
-async def message_betting_bot() -> None:
-    if not BETTING_BOT_USERNAME:
-        logger.warning("Skipping scheduled message: BETTING_BOT_USERNAME not configured.")
-        return
-    if not BOT_MESSAGE:
-        logger.warning("Skipping scheduled message: BOT_MESSAGE is empty.")
-        return
-    client = get_client()
-    await client.send_message(BETTING_BOT_USERNAME, BOT_MESSAGE)
-    logger.info("Scheduled message sent to @%s", BETTING_BOT_USERNAME)
+    logger.info("Betting-bot relay is disabled. Listener is configured for direct code placement.")
