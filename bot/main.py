@@ -7,8 +7,9 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from dotenv import load_dotenv
 
 from bankroll import get_state, initialize_from_amount, reset as reset_bankroll, update_balance_from_raw
-from bot.listener import PHONE_NUMBER, get_client, message_betting_bot, register_handlers, start_background_workers
+from bot.listener import PHONE_NUMBER, get_client, register_handlers, start_background_workers
 from bot.reporter import fetch_account_summary, send_daily_report
+from bot.x_listener import start_x_listener
 
 load_dotenv()
 
@@ -122,13 +123,6 @@ async def _bootstrap_bankroll_until_ready() -> None:
         await asyncio.sleep(BANKROLL_BOOT_RETRY_SECONDS)
 
 
-async def _scheduled_message_wrapper() -> None:
-    try:
-        await message_betting_bot()
-    except Exception:
-        logger.exception("Scheduled betting bot message failed.")
-
-
 async def _scheduled_report_wrapper() -> None:
     try:
         await send_daily_report()
@@ -138,22 +132,6 @@ async def _scheduled_report_wrapper() -> None:
 
 def _start_scheduler() -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone="Africa/Lagos")
-    scheduler.add_job(
-        _scheduled_message_wrapper,
-        trigger="cron",
-        hour=0,
-        minute=0,
-        id="scheduled-betting-bot-message-midnight",
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        _scheduled_message_wrapper,
-        trigger="cron",
-        hour=12,
-        minute=0,
-        id="scheduled-betting-bot-message-noon",
-        replace_existing=True,
-    )
     scheduler.add_job(
         _scheduled_report_wrapper,
         trigger="cron",
@@ -189,6 +167,7 @@ async def run() -> None:
         # Keep startup fast; complete Selenium bankroll initialization in background.
         asyncio.create_task(_bootstrap_bankroll_until_ready())
         start_background_workers()
+        start_x_listener()
         register_handlers(client)
         scheduler = _start_scheduler()
         await client.run_until_disconnected()
